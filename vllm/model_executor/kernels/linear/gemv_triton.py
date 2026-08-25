@@ -32,7 +32,9 @@ from vllm.triton_utils import tl, triton
 # Past ~8 rows the CTA-per-row shape re-reads x for every row it accumulates
 # and a real GEMM stops being latency-bound. M is the whole batch's token
 # count, so this lapses on its own at high concurrency.
-MAX_GEMV_TOKENS = 8
+# Downstream override: disable the small-M Triton GEMV introduced by
+# haosdent/vllm@3704b2a6 while investigating DSpark output nondeterminism.
+MAX_GEMV_TOKENS = 0
 
 
 @triton.jit
