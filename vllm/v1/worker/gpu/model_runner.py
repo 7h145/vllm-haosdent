@@ -69,6 +69,7 @@ from vllm.v1.worker.gpu.attn_utils import (
 from vllm.v1.worker.gpu.block_table import BlockTables
 from vllm.v1.worker.gpu.buffer_utils import (
     PinnedStagingPool,
+    async_copy_to_gpu,
     set_default_max_concurrency,
 )
 from vllm.v1.worker.gpu.cp_utils import prepare_dcp_local_seq_lens
@@ -964,14 +965,7 @@ class GPUModelRunner(LoRAModelRunnerMixin):
 
         idx_mapping_iter = map(self.req_states.req_id_to_index.get, req_ids)
         idx_mapping_np = np.fromiter(idx_mapping_iter, dtype=np.int32, count=num_reqs)
-        # A fresh device tensor per step, as before: idx_mapping is held on the
-        # InputBatch until sample_tokens, which is a later RPC, so it must not
-        # alias a buffer the next step can overwrite. Only the pinned staging
-        # is pooled.
-        idx_mapping = self._idx_mapping_staging.copy_to_gpu(
-            idx_mapping_np,
-            out=torch.empty(num_reqs, dtype=torch.int32, device=self.device),
-        )
+        idx_mapping = async_copy_to_gpu(idx_mapping_np, device=self.device)
 
         # Get the number of draft tokens for each request.
         draft_tokens = scheduler_output.scheduled_spec_decode_tokens
@@ -1001,9 +995,9 @@ class GPUModelRunner(LoRAModelRunnerMixin):
             cu_num_logits_np = np.empty(num_reqs + 1, dtype=np.int32)
             cu_num_logits_np[0] = 0
             np.cumsum(num_logits, out=cu_num_logits_np[1:])
-            cu_num_logits = self._cu_num_logits_staging.copy_to_gpu(
+            cu_num_logits = async_copy_to_gpu(
                 cu_num_logits_np,
-                out=torch.empty(num_reqs + 1, dtype=torch.int32, device=self.device),
+                device=self.device,
             )
 
             max_expand_len = self.decode_query_len
@@ -1020,7 +1014,7 @@ class GPUModelRunner(LoRAModelRunnerMixin):
         # Pad for full CUDA graph mode.
         # Some attention backends like FA3 require query_start_loc to be non-decreasing.
         query_start_loc_np[num_reqs + 1 :] = num_tokens
-        self._query_start_loc_staging.copy_to_gpu(
+        async_copy_to_gpu(
             query_start_loc_np, out=self.input_buffers.query_start_loc
         )
         query_start_loc_np = query_start_loc_np[: num_reqs_padded + 1]
