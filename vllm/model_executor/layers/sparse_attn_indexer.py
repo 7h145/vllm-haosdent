@@ -757,11 +757,8 @@ def sparse_attn_indexer(
         # corruption report (#50576) traced to a third-party vendored kernel,
         # not this tree's topk.cu; regression coverage:
         # tests/kernels/test_persistent_topk_band.py.
-        use_persistent_topk = current_platform.is_cuda() and topk_tokens in (
-            512,
-            1024,
-            2048,
-        )
+        # Debug determinism: bypass persistent decode top-k.
+        use_persistent_topk = False
         if use_cooperative_topk:
             workspace_manager = current_workspace_manager()
             (topk_workspace,) = workspace_manager.get_simultaneous(
