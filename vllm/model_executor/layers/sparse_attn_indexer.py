@@ -735,7 +735,7 @@ def sparse_attn_indexer(
                 shard_weights,
                 seq_lens,
                 block_table,
-                max_model_len=decode_metadata.max_seq_len,
+                max_model_len=attn_metadata_narrowed.max_seq_len,
                 clean_logits=False,
             )
         num_rows = logits.shape[0]
