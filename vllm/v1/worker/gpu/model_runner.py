@@ -69,6 +69,7 @@ from vllm.v1.worker.gpu.attn_utils import (
 from vllm.v1.worker.gpu.block_table import BlockTables
 from vllm.v1.worker.gpu.buffer_utils import (
     PinnedStagingPool,
+    async_copy_to_gpu,
     set_default_max_concurrency,
 )
 from vllm.v1.worker.gpu.cp_utils import prepare_dcp_local_seq_lens
@@ -1001,9 +1002,9 @@ class GPUModelRunner(LoRAModelRunnerMixin):
             cu_num_logits_np = np.empty(num_reqs + 1, dtype=np.int32)
             cu_num_logits_np[0] = 0
             np.cumsum(num_logits, out=cu_num_logits_np[1:])
-            cu_num_logits = self._cu_num_logits_staging.copy_to_gpu(
+            cu_num_logits = async_copy_to_gpu(
                 cu_num_logits_np,
-                out=torch.empty(num_reqs + 1, dtype=torch.int32, device=self.device),
+                device=self.device,
             )
 
             max_expand_len = self.decode_query_len
