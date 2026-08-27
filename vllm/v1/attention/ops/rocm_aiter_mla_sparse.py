@@ -3062,7 +3062,7 @@ def _rocm_sparse_attn_decode_ragged_triton(
         extra_indices = torch.empty(0, device=q.device, dtype=torch.int32)
         extra_indptr = torch.zeros(num_queries + 1, device=q.device, dtype=torch.int32)
 
-    block_h = _sparse_block_h(num_heads)
+    block_h = 16
     if out is None:
         out = torch.empty_like(q, dtype=torch.bfloat16)
     else:
@@ -3117,7 +3117,7 @@ def _rocm_sparse_attn_decode_ragged_triton(
         )
         return out
 
-    block_k = _decode_block_k(compress_ratio)
+    block_k = 32
     block_m = decode_block_tile(group_size, num_queries, num_heads, block_h)
     num_groups = num_queries // group_size if block_m else num_queries
     # Average per-query segment lengths, read sync-free from the ragged index
@@ -3481,12 +3481,7 @@ def rocm_sparse_attn_decode(
     # and writes out in the same launch, where aliasing would be a race. (The
     # split-K route is safe either way: the partial kernel has consumed q
     # before the reduce kernel writes, on the same stream.)
-    write_in_place = (
-        output.dtype == torch.bfloat16
-        and output.shape == q.shape
-        and output.stride(-1) == 1
-        and output.data_ptr() != q.data_ptr()
-    )
+    write_in_place = False
     attn_out = _rocm_sparse_attn_decode_triton(
         q=q,
         main_cache=swa_k_cache,
