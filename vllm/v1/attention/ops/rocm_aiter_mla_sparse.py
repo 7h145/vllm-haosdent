@@ -3062,7 +3062,7 @@ def _rocm_sparse_attn_decode_ragged_triton(
         extra_indices = torch.empty(0, device=q.device, dtype=torch.int32)
         extra_indptr = torch.zeros(num_queries + 1, device=q.device, dtype=torch.int32)
 
-    block_h = _sparse_block_h(num_heads)
+    block_h = 16
     if out is None:
         out = torch.empty_like(q, dtype=torch.bfloat16)
     else:
