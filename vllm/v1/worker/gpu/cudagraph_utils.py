@@ -384,20 +384,6 @@ class CudaGraphManager:
                 ):
                     return desc
 
-        # Nothing in this token count's candidate list fits. The staging table
-        # built above gives each token count exactly one bucket -- the smallest
-        # captured size >= it -- so when that bucket happens to be a decode-only
-        # one (its key is round_up(capture_size, decode_query_len), which lands
-        # between two mixed capture sizes), a mixed step in that range sees only
-        # uniform-decode descriptors and falls all the way to eager. Pad up to
-        # the smallest mixed graph that can absorb the batch instead; the runner
-        # already pads its inputs to desc.num_tokens for every step
-        # (model_runner.prepare_inputs).
-        padded = self._pad_up_candidate(
-            num_reqs, num_tokens, uniform_token_count, effective_loras
-        )
-        if padded is not None:
-            return padded
         return BatchExecutionDescriptor(
             cg_mode=CUDAGraphMode.NONE,
             num_tokens=num_tokens,
