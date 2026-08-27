@@ -736,7 +736,7 @@ def sparse_attn_indexer(
                 seq_lens,
                 block_table,
                 max_model_len=decode_metadata.max_seq_len,
-                clean_logits=False,
+                clean_logits=True,
             )
         num_rows = logits.shape[0]
         topk_indices = topk_indices_buffer[row_lo:row_hi, :topk_tokens]
