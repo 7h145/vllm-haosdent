@@ -3481,12 +3481,7 @@ def rocm_sparse_attn_decode(
     # and writes out in the same launch, where aliasing would be a race. (The
     # split-K route is safe either way: the partial kernel has consumed q
     # before the reduce kernel writes, on the same stream.)
-    write_in_place = (
-        output.dtype == torch.bfloat16
-        and output.shape == q.shape
-        and output.stride(-1) == 1
-        and output.data_ptr() != q.data_ptr()
-    )
+    write_in_place = False
     attn_out = _rocm_sparse_attn_decode_triton(
         q=q,
         main_cache=swa_k_cache,
