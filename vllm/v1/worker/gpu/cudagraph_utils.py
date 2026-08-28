@@ -138,6 +138,7 @@ class CudaGraphManager:
 
         self._candidates: dict[tuple[int, int], list[BatchExecutionDescriptor]] = {}
         self._capture_descs: dict[CUDAGraphMode, list[BatchExecutionDescriptor]] = {}
+        self._debug_pad_up_seen: set[tuple[Any, ...]] = set()
 
         # Breakable CUDA graph (PW CUDA graph without torch.compile)
         self.use_breakable_cg = (
@@ -397,6 +398,48 @@ class CudaGraphManager:
             num_reqs, num_tokens, uniform_token_count, effective_loras
         )
         if padded is not None:
+            # Diagnostic: record every distinct promotion once on global rank 0.
+            # In particular, test the hypothesis that DSpark-5 makes the
+            # 1-request / 10-token prefill miss its decode-only staging bucket
+            # and promotes it to the 16-token PIECEWISE graph.
+            bypass = (
+                self.decode_query_len == 6
+                and num_reqs == 1
+                and num_tokens == 10
+                and padded.cg_mode == CUDAGraphMode.PIECEWISE
+                and padded.num_tokens == 16
+            )
+            debug_key = (
+                self.decode_query_len,
+                num_reqs,
+                num_tokens,
+                uniform_token_count,
+                effective_loras,
+                padded,
+            )
+            if is_global_first_rank() and debug_key not in self._debug_pad_up_seen:
+                self._debug_pad_up_seen.add(debug_key)
+                logger.warning(
+                    "CG PAD-UP: manager=%s decode_query_len=%d "
+                    "runtime=(reqs=%d,tokens=%d,uniform=%s,loras=%d) "
+                    "candidates=%s padded=%s bypass=%s",
+                    type(self).__name__,
+                    self.decode_query_len,
+                    num_reqs,
+                    num_tokens,
+                    uniform_token_count,
+                    effective_loras,
+                    self._candidates.get(key, ()),
+                    padded,
+                    bypass,
+                )
+            if bypass:
+                return BatchExecutionDescriptor(
+                    cg_mode=CUDAGraphMode.NONE,
+                    num_tokens=num_tokens,
+                    num_reqs=num_reqs,
+                    num_active_loras=effective_loras,
+                )
             return padded
         return BatchExecutionDescriptor(
             cg_mode=CUDAGraphMode.NONE,
